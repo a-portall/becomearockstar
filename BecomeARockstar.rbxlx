@@ -1,0 +1,2565 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Item class="Workspace" referent="RBX3"><Properties><string name="Name">Workspace</string></Properties><Item class="Part" referent="RBX1"><Properties><string name="Name">Baseplate</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-8</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>2048</X><Y>16</Y><Z>2048</Z></Vector3><Color3uint8 name="Color3uint8">4284177769</Color3uint8></Properties></Item><Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">SpawnLocation</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>0.5</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>12</X><Y>1</Y><Z>12</Z></Vector3><Color3uint8 name="Color3uint8">4288914085</Color3uint8></Properties></Item></Item><Item class="ReplicatedStorage" referent="RBX13"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">GameConfig</string><ProtectedString name="Source">-- Location: ReplicatedStorage &gt; GameConfig (ModuleScript)
+-- Shared tuning for BECOME A ROCKSTAR. Server and client both read this file.
+
+local GameConfig = {}
+
+GameConfig.GAME_NAME = "BECOME A ROCKSTAR"
+
+GameConfig.Colors = {
+	Black = Color3.fromRGB(12, 12, 18),
+	Panel = Color3.fromRGB(26, 26, 38),
+	PanelLight = Color3.fromRGB(44, 44, 64),
+	Gold = Color3.fromRGB(255, 214, 0),
+	Blue = Color3.fromRGB(0, 200, 255),
+	White = Color3.fromRGB(255, 255, 255),
+	Red = Color3.fromRGB(255, 70, 70),
+	Green = Color3.fromRGB(80, 255, 140),
+	Purple = Color3.fromRGB(170, 90, 255),
+	Orange = Color3.fromRGB(255, 140, 0),
+	Muted = Color3.fromRGB(150, 150, 175),
+	Locked = Color3.fromRGB(70, 70, 85),
+}
+
+-- The drum pads. Order = left-to-right on screen.
+GameConfig.Pads = {
+	{ id = "HiHat", label = "HI-HAT", keyLabel = "A", key = Enum.KeyCode.A, color = Color3.fromRGB(0, 200, 255) },
+	{ id = "Snare", label = "SNARE", keyLabel = "S", key = Enum.KeyCode.S, color = Color3.fromRGB(255, 214, 0) },
+	{ id = "Kick", label = "KICK", keyLabel = "SPACE", key = Enum.KeyCode.Space, color = Color3.fromRGB(255, 70, 70) },
+	{ id = "Tom", label = "TOM", keyLabel = "D", key = Enum.KeyCode.D, color = Color3.fromRGB(170, 90, 255) },
+	{ id = "Crash", label = "CRASH", keyLabel = "F", key = Enum.KeyCode.F, color = Color3.fromRGB(80, 255, 140) },
+}
+
+-- "Drum freely": every hit is judged against the nearest beat of the song.
+-- Windows are seconds away from the beat. Generous on purpose (mobile latency).
+GameConfig.Timing = {
+	PERFECT_WINDOW = 0.06,
+	GOOD_WINDOW = 0.11,
+	OK_WINDOW = 0.17,
+	GROOVE_LOST_BEATS = 2, -- stop drumming this many beats and the combo drops
+	COUNTDOWN_SECONDS = 3,
+}
+
+GameConfig.Grades = {
+	PERFECT = { points = 300, label = "PERFECT!", color = Color3.fromRGB(255, 214, 0) },
+	GOOD = { points = 150, label = "GOOD", color = Color3.fromRGB(80, 255, 140) },
+	OK = { points = 50, label = "OK", color = Color3.fromRGB(0, 200, 255) },
+	MISS = { points = 0, label = "MISS", color = Color3.fromRGB(255, 70, 70) },
+}
+
+GameConfig.Combo = {
+	STEP = 10,
+	MULTIPLIER_PER_STEP = 0.5,
+	MAX_MULTIPLIER = 4,
+}
+
+function GameConfig.getMultiplier(combo: number): number
+	local steps = math.floor(combo / GameConfig.Combo.STEP)
+	return math.min(1 + steps * GameConfig.Combo.MULTIPLIER_PER_STEP, GameConfig.Combo.MAX_MULTIPLIER)
+end
+
+-- Garage escalation. Tier index = position in this list.
+GameConfig.EscalationTiers = {
+	{ combo = 10, name = "THE NEIGHBORS HEARD YOU!" },
+	{ combo = 30, name = "THE WALLS CAN'T HOLD YOU!" },
+	{ combo = 60, name = "GARAGE LEGEND!!" },
+}
+
+function GameConfig.getTier(combo: number): number
+	local tier = 0
+	for index, tierInfo in ipairs(GameConfig.EscalationTiers) do
+		if combo &gt;= tierInfo.combo then
+			tier = index
+		end
+	end
+	return tier
+end
+
+-- audioId = 0 means "no music yet" (a metronome click plays instead).
+-- offset = seconds from the start of the audio to the first beat.
+GameConfig.Songs = {
+	{ id = "garage_anthem", name = "Garage Anthem", genre = "Rock", bpm = 112, duration = 75, offset = 0, audioId = 0, unlockLevel = 1 },
+	{ id = "basement_808", name = "Basement 808", genre = "Hip-Hop", bpm = 90, duration = 75, offset = 0, audioId = 0, unlockLevel = 1 },
+	{ id = "neon_drop", name = "Neon Drop", genre = "EDM", bpm = 128, duration = 75, offset = 0, audioId = 0, unlockLevel = 2 },
+}
+
+function GameConfig.getSong(songId: string)
+	for _, song in ipairs(GameConfig.Songs) do
+		if song.id == songId then
+			return song
+		end
+	end
+	return nil
+end
+
+GameConfig.Kits = {
+	{
+		id = "wood",
+		name = "Basic Wood Kit",
+		description = "Where every legend starts.",
+		price = 0,
+		unlockLevel = 1,
+		shellColor = Color3.fromRGB(150, 90, 50),
+		shellMaterial = Enum.Material.Wood,
+		cymbalColor = Color3.fromRGB(205, 170, 80),
+		cymbalMaterial = Enum.Material.Metal,
+	},
+	{
+		id = "neon",
+		name = "Neon Kit",
+		description = "Spray-painted. Glows in the dark.",
+		price = 600,
+		unlockLevel = 3,
+		shellColor = Color3.fromRGB(0, 200, 255),
+		shellMaterial = Enum.Material.Neon,
+		cymbalColor = Color3.fromRGB(255, 214, 0),
+		cymbalMaterial = Enum.Material.Neon,
+	},
+}
+
+function GameConfig.getKit(kitId: string)
+	for _, kit in ipairs(GameConfig.Kits) do
+		if kit.id == kitId then
+			return kit
+		end
+	end
+	return nil
+end
+
+-- Paste Roblox audio asset IDs here (numbers). 0 = use the fallback click.
+GameConfig.DrumSounds = {
+	HiHat = 0,
+	Snare = 0,
+	Kick = 0,
+	Tom = 0,
+	Crash = 0,
+}
+
+GameConfig.FallbackSounds = {
+	Hit = "rbxasset://sounds/clickfast.wav",
+	Tick = "rbxasset://sounds/clickfast.wav",
+}
+
+GameConfig.Progression = {
+	BASE_XP = 100,
+	BASE_NOTES = 50,
+	XP_PER_COMBO = 2,
+	NOTES_PER_COMBO = 1,
+	MIN_HITS_FOR_REWARD = 10, -- stops AFK farming
+	MAX_LEVEL = 100,
+	LEVEL_XP_BASE = 400,
+	LEVEL_XP_STEP = 100,
+}
+
+function GameConfig.xpToNextLevel(level: number): number
+	local progression = GameConfig.Progression
+	return progression.LEVEL_XP_BASE + level * progression.LEVEL_XP_STEP
+end
+
+function GameConfig.getAccuracy(counts): number
+	local judged = counts.perfect + counts.good + counts.ok + counts.miss
+	if judged == 0 then
+		return 0
+	end
+	local weighted = counts.perfect + counts.good * 0.7 + counts.ok * 0.4
+	return weighted / judged
+end
+
+function GameConfig.getRank(accuracy: number): string
+	if accuracy &gt;= 0.95 then
+		return "S"
+	elseif accuracy &gt;= 0.85 then
+		return "A"
+	elseif accuracy &gt;= 0.7 then
+		return "B"
+	elseif accuracy &gt;= 0.5 then
+		return "C"
+	end
+	return "D"
+end
+
+-- counts = { perfect, good, ok, miss, maxCombo }; completion = 0..1 of the song played.
+function GameConfig.calculateRewards(counts, completion: number)
+	local progression = GameConfig.Progression
+	local accuracy = GameConfig.getAccuracy(counts)
+	local hits = counts.perfect + counts.good + counts.ok
+	local scale = math.clamp(completion, 0, 1)
+	if hits &lt; progression.MIN_HITS_FOR_REWARD then
+		scale = 0
+	end
+	local performance = 0.5 + accuracy
+	return {
+		accuracy = accuracy,
+		rank = GameConfig.getRank(accuracy),
+		xp = math.floor((progression.BASE_XP * performance + counts.maxCombo * progression.XP_PER_COMBO) * scale),
+		notes = math.floor((progression.BASE_NOTES * performance + counts.maxCombo * progression.NOTES_PER_COMBO) * scale),
+	}
+end
+
+GameConfig.DEFAULT_DATA = {
+	level = 1,
+	xp = 0,
+	notes = 0,
+	songsPlayed = 0,
+	ownedKits = { wood = true },
+	equippedKit = "wood",
+	bestScores = {},
+}
+
+return GameConfig
+</ProtectedString></Properties></Item></Item><Item class="ServerScriptService" referent="RBX17"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">DataManager</string><ProtectedString name="Source">-- Location: ServerScriptService &gt; DataManager (ModuleScript)
+-- Loads and saves each player's progress with DataStoreService.
+
+local DataStoreService = game:GetService("DataStoreService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local GameConfig = require(ReplicatedStorage:WaitForChild("GameConfig"))
+
+local STORE_NAME = "BecomeARockstar_PlayerData_v1"
+local MAX_ATTEMPTS = 3
+local RETRY_DELAY_SECONDS = 2
+
+local DataManager = {}
+
+local profiles = {} -- [Player] = { data = table, canSave = boolean }
+
+local store = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(STORE_NAME)
+	end)
+	if ok then
+		store = result
+	else
+		warn("[DataManager] DataStore unavailable: " .. tostring(result))
+	end
+end
+
+local function deepCopy(value)
+	if type(value) ~= "table" then
+		return value
+	end
+	local copy = {}
+	for key, child in pairs(value) do
+		copy[key] = deepCopy(child)
+	end
+	return copy
+end
+
+-- Returns a new table: saved data with any missing fields filled from the template.
+local function reconcile(saved, template)
+	local result = deepCopy(saved)
+	for key, defaultValue in pairs(template) do
+		if result[key] == nil then
+			result[key] = deepCopy(defaultValue)
+		elseif type(defaultValue) == "table" and type(result[key]) == "table" then
+			result[key] = reconcile(result[key], defaultValue)
+		end
+	end
+	return result
+end
+
+local function withRetries(label: string, operation)
+	local lastError = nil
+	for attempt = 1, MAX_ATTEMPTS do
+		local ok, result = pcall(operation)
+		if ok then
+			return true, result
+		end
+		lastError = result
+		warn(string.format("[DataManager] %s failed (attempt %d/%d): %s", label, attempt, MAX_ATTEMPTS, tostring(result)))
+		if attempt &lt; MAX_ATTEMPTS then
+			task.wait(RETRY_DELAY_SECONDS)
+		end
+	end
+	return false, lastError
+end
+
+local function keyFor(player: Player): string
+	return "player_" .. player.UserId
+end
+
+local function useTemporaryProfile(player: Player)
+	warn("[DataManager] Using temporary data for " .. player.Name .. " (progress will NOT save). "
+		.. "Publish the game and turn on Game Settings &gt; Security &gt; Enable Studio Access to API Services.")
+	profiles[player] = { data = deepCopy(GameConfig.DEFAULT_DATA), canSave = false }
+	return deepCopy(profiles[player].data)
+end
+
+-- Returns a copy of the player's data, or nil if it couldn't be loaded.
+function DataManager.load(player: Player)
+	if not store then
+		return RunService:IsStudio() and useTemporaryProfile(player) or nil
+	end
+
+	local ok, saved = withRetries("Load " .. player.Name, function()
+		return store:GetAsync(keyFor(player))
+	end)
+	if not ok then
+		return RunService:IsStudio() and useTemporaryProfile(player) or nil
+	end
+
+	local data = reconcile(type(saved) == "table" and saved or {}, GameConfig.DEFAULT_DATA)
+	profiles[player] = { data = data, canSave = true }
+	return deepCopy(data)
+end
+
+function DataManager.get(player: Player)
+	local profile = profiles[player]
+	return profile and deepCopy(profile.data) or nil
+end
+
+-- transform receives a copy of the data and must return the new data table.
+function DataManager.update(player: Player, transform)
+	local profile = profiles[player]
+	if not profile then
+		return nil
+	end
+	local nextData = transform(deepCopy(profile.data))
+	if type(nextData) ~= "table" then
+		error("[DataManager] update transform must return a table")
+	end
+	profiles[player] = { data = nextData, canSave = profile.canSave }
+	return deepCopy(nextData)
+end
+
+function DataManager.save(player: Player): boolean
+	local profile = profiles[player]
+	if not profile or not profile.canSave or not store then
+		return false
+	end
+	local snapshot = deepCopy(profile.data)
+	local ok = withRetries("Save " .. player.Name, function()
+		store:UpdateAsync(keyFor(player), function()
+			return snapshot
+		end)
+	end)
+	return ok
+end
+
+function DataManager.release(player: Player): boolean
+	local saved = DataManager.save(player)
+	profiles[player] = nil
+	return saved
+end
+
+function DataManager.getLoadedPlayers()
+	local players = {}
+	for player in pairs(profiles) do
+		table.insert(players, player)
+	end
+	return players
+end
+
+return DataManager
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX15"><Properties><string name="Name">GarageBuilder</string><ProtectedString name="Source">-- Location: ServerScriptService &gt; GarageBuilder (ModuleScript)
+-- Builds one Bedroom Garage venue out of parts for a player.
+-- Layout (local studs): drummer at z = -8 facing +z, open garage door at z = +15,
+-- street + crowd outside at z &gt; 15. Camera sits behind the drummer's right shoulder.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local GameConfig = require(ReplicatedStorage:WaitForChild("GameConfig"))
+
+local GarageBuilder = {}
+
+local Colors = GameConfig.Colors
+local HALF_WIDTH = 18
+local HALF_DEPTH = 15
+local WALL_HEIGHT = 16
+local DRUMMER_POSITION = Vector3.new(0, 0, -8)
+local TIER2_ROWS = 4
+local TIER2_PER_ROW = 10
+
+local WALL_COLOR = Color3.fromRGB(150, 120, 105)
+local SKIN_TONES = {
+	Color3.fromRGB(255, 204, 153),
+	Color3.fromRGB(234, 184, 146),
+	Color3.fromRGB(198, 134, 66),
+	Color3.fromRGB(141, 85, 36),
+	Color3.fromRGB(92, 58, 33),
+}
+local SHIRT_COLORS = { Colors.Gold, Colors.Blue, Colors.Red, Colors.Green, Colors.Purple, Colors.Orange, Colors.White }
+local BAND_POSTERS = {
+	{ band = "THE RIMSHOTS", line = "WORLD TOUR" },
+	{ band = "BASS FACE", line = "LIVE!" },
+	{ band = "STICK RIOT", line = "SOLD OUT" },
+	{ band = "SNARE WARS", line = "TONIGHT" },
+}
+
+local function newPart(props)
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Material = Enum.Material.SmoothPlastic
+	for key, value in pairs(props) do
+		if key ~= "Parent" then
+			part[key] = value
+		end
+	end
+	part.Parent = props.Parent
+	return part
+end
+
+local function newFolder(name: string, parent: Instance): Folder
+	local folder = Instance.new("Folder")
+	folder.Name = name
+	folder.Parent = parent
+	return folder
+end
+
+local function pick(list, rng: Random)
+	return list[rng:NextInteger(1, #list)]
+end
+
+local function addPoster(parent: Instance, cframe: CFrame, face: Enum.NormalId, poster, blowDir: Vector3)
+	local part = newPart({
+		Name = "Poster",
+		Size = Vector3.new(0.2, 5, 3.6),
+		CFrame = cframe,
+		Color = Colors.Black,
+		CanCollide = false,
+		Parent = parent,
+	})
+	part:SetAttribute("BlowDir", blowDir)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.Parent = part
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundColor3 = pick(SHIRT_COLORS, Random.new(#poster.band))
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextColor3 = Colors.Black
+	label.Text = poster.band .. "\n" .. poster.line
+	label.Parent = gui
+end
+
+-- A simple blocky fan. position = where the feet stand.
+local function makeFan(parent: Instance, rng: Random, position: Vector3, lookAt: Vector3, hidden: boolean)
+	local model = Instance.new("Model")
+	model.Name = "Fan"
+	local base = CFrame.lookAt(position, Vector3.new(lookAt.X, position.Y, lookAt.Z))
+	local transparency = hidden and 1 or 0
+	local shirt = pick(SHIRT_COLORS, rng)
+	local skin = pick(SKIN_TONES, rng)
+	local function bodyPart(name: string, size: Vector3, offset: CFrame, color: Color3, shape: Enum.PartType?)
+		return newPart({
+			Name = name,
+			Size = size,
+			CFrame = base * offset,
+			Color = color,
+			Shape = shape or Enum.PartType.Block,
+			Transparency = transparency,
+			CanCollide = false,
+			CanQuery = false,
+			CastShadow = false,
+			Parent = model,
+		})
+	end
+	bodyPart("Legs", Vector3.new(1.8, 2, 1), CFrame.new(0, 1, 0), Color3.fromRGB(40, 60, 110))
+	local torso = bodyPart("Torso", Vector3.new(2, 2, 1), CFrame.new(0, 3, 0), shirt)
+	bodyPart("LeftArm", Vector3.new(0.8, 2.2, 0.8), CFrame.new(-1.4, 3.6, 0) * CFrame.Angles(0, 0, -0.4), skin)
+	bodyPart("RightArm", Vector3.new(0.8, 2.2, 0.8), CFrame.new(1.4, 3.6, 0) * CFrame.Angles(0, 0, 0.4), skin)
+	local head = bodyPart("Head", Vector3.new(1.4, 1.4, 1.4), CFrame.new(0, 4.7, 0), skin, Enum.PartType.Ball)
+	local face = Instance.new("Decal")
+	face.Texture = "rbxasset://textures/face.png"
+	face.Face = Enum.NormalId.Front
+	face.Transparency = transparency
+	face.Parent = head
+	model.PrimaryPart = torso
+	model.Parent = parent
+	return model
+end
+
+local function buildStructure(garage: Model, at)
+	local folder = newFolder("Structure", garage)
+	newPart({ Name = "Lot", Size = Vector3.new(160, 1, 160), CFrame = at(0, -0.5, 30), Color = Color3.fromRGB(55, 58, 66), Material = Enum.Material.Asphalt, Parent = folder })
+	newPart({ Name = "Floor", Size = Vector3.new(HALF_WIDTH * 2, 0.2, HALF_DEPTH * 2), CFrame = at(0, 0.1, 0), Color = Color3.fromRGB(120, 120, 125), Material = Enum.Material.Concrete, Parent = folder })
+	newPart({ Name = "BackWall", Size = Vector3.new(HALF_WIDTH * 2 + 1, WALL_HEIGHT, 1), CFrame = at(0, WALL_HEIGHT / 2, -HALF_DEPTH - 0.5), Color = WALL_COLOR, Material = Enum.Material.Brick, Parent = folder })
+	-- Driveway paint lines
+	for index = 0, 3 do
+		newPart({ Name = "Line", Size = Vector3.new(0.6, 0.05, 4), CFrame = at(0, 0.02, 20 + index * 8), Color = Colors.Gold, Material = Enum.Material.Neon, Parent = folder })
+	end
+end
+
+local function buildBreakaway(garage: Model, at)
+	local folder = newFolder("Breakaway", garage)
+	local function wall(name: string, size: Vector3, cframe: CFrame, blowDir: Vector3, color: Color3?, material: Enum.Material?)
+		local part = newPart({ Name = name, Size = size, CFrame = cframe, Color = color or WALL_COLOR, Material = material or Enum.Material.Brick, Parent = folder })
+		part:SetAttribute("BlowDir", blowDir)
+		return part
+	end
+	wall("LeftWall", Vector3.new(1, WALL_HEIGHT, HALF_DEPTH * 2 + 2), at(-HALF_WIDTH - 0.5, WALL_HEIGHT / 2, 0), Vector3.new(-1, 0.5, 0))
+	wall("RightWall", Vector3.new(1, WALL_HEIGHT, HALF_DEPTH * 2 + 2), at(HALF_WIDTH + 0.5, WALL_HEIGHT / 2, 0), Vector3.new(1, 0.5, 0))
+	wall("Roof", Vector3.new(HALF_WIDTH * 2 + 3, 1, HALF_DEPTH * 2 + 3), at(0, WALL_HEIGHT + 0.5, 0), Vector3.new(0, 1, 0), Color3.fromRGB(90, 70, 60), Enum.Material.Slate)
+	wall("Header", Vector3.new(HALF_WIDTH * 2 + 1, 3, 1), at(0, WALL_HEIGHT - 1.5, HALF_DEPTH + 0.5), Vector3.new(0, 1, 0.4))
+	wall("GarageDoor", Vector3.new(HALF_WIDTH * 2 - 4, 1.4, 1.2), at(0, WALL_HEIGHT - 3.6, HALF_DEPTH - 0.6), Vector3.new(0, 1, 0.6), Color3.fromRGB(200, 200, 210), Enum.Material.DiamondPlate)
+	wall("LeftPillar", Vector3.new(3, WALL_HEIGHT - 3, 1), at(-HALF_WIDTH + 1, (WALL_HEIGHT - 3) / 2, HALF_DEPTH + 0.5), Vector3.new(-1, 0.4, 0.3))
+	wall("RightPillar", Vector3.new(3, WALL_HEIGHT - 3, 1), at(HALF_WIDTH - 1, (WALL_HEIGHT - 3) / 2, HALF_DEPTH + 0.5), Vector3.new(1, 0.4, 0.3))
+	wall("BulbWire", Vector3.new(0.1, 3, 0.1), at(0, WALL_HEIGHT - 1.5, -4), Vector3.new(0, 1, 0), Colors.Black, Enum.Material.SmoothPlastic)
+
+	for index, poster in ipairs(BAND_POSTERS) do
+		local isLeft = index &lt;= 2
+		local x = isLeft and (-HALF_WIDTH + 0.1) or (HALF_WIDTH - 0.1)
+		local z = (index % 2 == 0) and 4 or -6
+		addPoster(folder, at(x, 8, z), isLeft and Enum.NormalId.Right or Enum.NormalId.Left, poster, Vector3.new(isLeft and -1 or 1, 0.5, 0))
+	end
+end
+
+local function buildDecor(garage: Model, at)
+	local folder = newFolder("Decor", garage)
+	local bulb = newPart({ Name = "Bulb", Shape = Enum.PartType.Ball, Size = Vector3.new(0.9, 0.9, 0.9), CFrame = at(0, WALL_HEIGHT - 3.2, -4), Color = Color3.fromRGB(255, 220, 150), Material = Enum.Material.Neon, CanCollide = false, Parent = folder })
+	local light = Instance.new("PointLight")
+	light.Range = 30
+	light.Brightness = 1.6
+	light.Color = Color3.fromRGB(255, 200, 140)
+	light.Shadows = true
+	light.Parent = bulb
+
+	newPart({ Name = "Amp", Size = Vector3.new(4, 4, 2.5), CFrame = at(-12, 2.1, -11), Color = Colors.Black, Parent = folder })
+	newPart({ Name = "AmpGrille", Size = Vector3.new(3.4, 2.6, 0.1), CFrame = at(-12, 2.3, -9.7), Color = Color3.fromRGB(60, 60, 60), Material = Enum.Material.Fabric, Parent = folder })
+	newPart({ Name = "CrateLeft", Size = Vector3.new(2, 1.5, 2), CFrame = at(-8, 0.85, 3), Color = Colors.Red, Parent = folder })
+	newPart({ Name = "CrateRight", Size = Vector3.new(2, 1.5, 2), CFrame = at(8, 0.85, 3), Color = Colors.Blue, Parent = folder })
+
+	for _, x in ipairs({ -24, 24 }) do
+		newPart({ Name = "LampPole", Size = Vector3.new(0.6, 14, 0.6), CFrame = at(x, 7, 26), Color = Color3.fromRGB(40, 40, 45), Parent = folder })
+		local head = newPart({ Name = "LampHead", Size = Vector3.new(2, 0.6, 2), CFrame = at(x, 14.2, 26), Color = Color3.fromRGB(255, 230, 170), Material = Enum.Material.Neon, CanCollide = false, Parent = folder })
+		local lampLight = Instance.new("PointLight")
+		lampLight.Range = 45
+		lampLight.Brightness = 1.5
+		lampLight.Color = Color3.fromRGB(255, 215, 160)
+		lampLight.Parent = head
+	end
+end
+
+local function buildDrumKit(garage: Model, at)
+	local kit = Instance.new("Model")
+	kit.Name = "DrumKit"
+	kit.Parent = garage
+	local upright = CFrame.Angles(0, 0, math.pi / 2) -- turns a cylinder's axis to vertical
+
+	local function piece(name: string, role: string?, size: Vector3, cframe: CFrame, shape: Enum.PartType?)
+		local part = newPart({ Name = name, Size = size, CFrame = cframe, Shape = shape or Enum.PartType.Cylinder, Color = Color3.fromRGB(45, 45, 50), Material = Enum.Material.Metal, Parent = kit })
+		if role then
+			part:SetAttribute("KitRole", role)
+		end
+		return part
+	end
+
+	local d = DRUMMER_POSITION
+	piece("Kick", "Shell", Vector3.new(2.2, 3.2, 3.2), at(d.X, 1.8, d.Z + 3.4) * CFrame.Angles(0, math.pi / 2, 0))
+	piece("Snare", "Shell", Vector3.new(0.9, 1.9, 1.9), at(d.X - 1.5, 2.7, d.Z + 1.7) * upright)
+	piece("Tom", "Shell", Vector3.new(1.2, 1.6, 1.6), at(d.X + 1.0, 3.9, d.Z + 2.8) * CFrame.Angles(-0.3, 0, 0) * upright)
+	piece("HiHat", "Cymbal", Vector3.new(0.15, 2.1, 2.1), at(d.X - 2.9, 3.9, d.Z + 1.4) * upright)
+	piece("Crash", "Cymbal", Vector3.new(0.15, 2.8, 2.8), at(d.X + 2.9, 5.4, d.Z + 3.2) * CFrame.Angles(-0.35, 0, 0) * upright)
+	piece("SnareStand", nil, Vector3.new(2.2, 0.2, 0.2), at(d.X - 1.5, 1.1, d.Z + 1.7) * upright)
+	piece("HiHatStand", nil, Vector3.new(3.9, 0.2, 0.2), at(d.X - 2.9, 1.95, d.Z + 1.4) * upright)
+	piece("CrashStand", nil, Vector3.new(5.4, 0.2, 0.2), at(d.X + 2.9, 2.7, d.Z + 3.2) * upright)
+	piece("StoolLeg", nil, Vector3.new(1.3, 0.3, 0.3), at(d.X, 0.65, d.Z) * upright)
+
+	local seat = Instance.new("Seat")
+	seat.Name = "DrumSeat"
+	seat.Anchored = true
+	seat.Size = Vector3.new(2, 0.5, 2)
+	seat.Color = Colors.Red
+	seat.TopSurface = Enum.SurfaceType.Smooth
+	seat.CFrame = at(d.X, 1.5, d.Z) * CFrame.Angles(0, math.pi, 0) -- faces the garage door
+	seat.Parent = kit
+end
+
+local function buildCrowds(garage: Model, at, rng: Random)
+	local origin = at(0, 0, 0).Position
+	local drummer = origin + DRUMMER_POSITION
+	local crowd0 = newFolder("Crowd0", garage)
+	local crowd1 = newFolder("Crowd1", garage)
+	local crowd2 = newFolder("Crowd2", garage)
+
+	-- Tier 0: your 3 friends
+	makeFan(crowd0, rng, origin + Vector3.new(-8, 1.6, 3), drummer, false)
+	makeFan(crowd0, rng, origin + Vector3.new(8, 1.6, 3), drummer, false)
+	makeFan(crowd0, rng, origin + Vector3.new(-13, 0.2, -2), drummer, false)
+
+	-- Tier 1: neighbors in the driveway
+	for row = 0, 1 do
+		for column = 0, 4 do
+			local position = origin + Vector3.new(-12 + column * 6 + row * 3, 0, 19 + row * 4)
+			makeFan(crowd1, rng, position, drummer, true)
+		end
+	end
+
+	-- Tier 2: the block party
+	for row = 0, TIER2_ROWS - 1 do
+		for column = 0, TIER2_PER_ROW - 1 do
+			local jitter = Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))
+			local position = origin + Vector3.new(-25 + column * 5.5, 0, 29 + row * 5) + jitter
+			makeFan(crowd2, rng, position, drummer, true)
+		end
+	end
+end
+
+local function buildShowFx(garage: Model, at)
+	local fx = newFolder("ShowFx", garage)
+	local spotlights = newFolder("Spotlights", fx)
+	local pyro = newFolder("Pyro", fx)
+	local stage = at(0, 3, -6).Position
+	local crowdCenter = at(0, 2, 32).Position
+
+	local rigs = {
+		{ position = at(-14, 15, -13).Position, target = crowdCenter },
+		{ position = at(14, 15, -13).Position, target = crowdCenter },
+		{ position = at(-16, 16, 40).Position, target = stage },
+		{ position = at(16, 16, 40).Position, target = stage },
+	}
+	for _, rig in ipairs(rigs) do
+		local housing = newPart({ Name = "SpotHousing", Size = Vector3.new(1.6, 1.6, 2.4), CFrame = CFrame.lookAt(rig.position, rig.target), Color = Colors.White, Material = Enum.Material.Neon, Transparency = 1, CanCollide = false, Parent = spotlights })
+		local spot = Instance.new("SpotLight")
+		spot.Face = Enum.NormalId.Front
+		spot.Angle = 45
+		spot.Range = 60
+		spot.Brightness = 8
+		spot.Color = Colors.Gold
+		spot.Enabled = false
+		spot.Parent = housing
+	end
+
+	for _, x in ipairs({ -11, 11 }) do
+		local base = newPart({ Name = "PyroBase", Size = Vector3.new(2, 1, 2), CFrame = at(x, 0.5, 13), Color = Colors.Black, Transparency = 1, CanCollide = false, Parent = pyro })
+		local fire = Instance.new("Fire")
+		fire.Size = 10
+		fire.Heat = 20
+		fire.Color = Colors.Orange
+		fire.SecondaryColor = Colors.Gold
+		fire.Enabled = false
+		fire.Parent = base
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Name = "Sparks"
+		sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		sparks.Color = ColorSequence.new(Colors.Gold, Colors.Orange)
+		sparks.LightEmission = 1
+		sparks.Lifetime = NumberRange.new(0.8, 1.4)
+		sparks.Speed = NumberRange.new(25, 35)
+		sparks.SpreadAngle = Vector2.new(15, 15)
+		sparks.EmissionDirection = Enum.NormalId.Top
+		sparks.Rate = 60
+		sparks.Size = NumberSequence.new(0.6, 0)
+		sparks.Enabled = false
+		sparks.Parent = base
+	end
+end
+
+local function buildCamera(garage: Model, at)
+	local eye = at(9, 10, -13).Position
+	local target = at(-1, 3, 14).Position
+	newPart({ Name = "CameraFocus", Size = Vector3.new(1, 1, 1), CFrame = CFrame.lookAt(eye, target), Transparency = 1, CanCollide = false, CanQuery = false, Parent = garage })
+end
+
+function GarageBuilder.build(origin: CFrame, owner: Player): Model
+	local garage = Instance.new("Model")
+	garage.Name = "Garage_" .. owner.UserId
+	garage:SetAttribute("OwnerUserId", owner.UserId)
+	local function at(x: number, y: number, z: number): CFrame
+		return origin * CFrame.new(x, y, z)
+	end
+	buildStructure(garage, at)
+	buildBreakaway(garage, at)
+	buildDecor(garage, at)
+	buildDrumKit(garage, at)
+	buildCrowds(garage, at, Random.new(owner.UserId))
+	buildShowFx(garage, at)
+	buildCamera(garage, at)
+	garage.PrimaryPart = garage.Structure.Floor
+	return garage
+end
+
+function GarageBuilder.applyKit(garage: Model, kitId: string)
+	local kit = GameConfig.getKit(kitId) or GameConfig.Kits[1]
+	for _, part in ipairs(garage.DrumKit:GetChildren()) do
+		local role = part:GetAttribute("KitRole")
+		if role == "Shell" then
+			part.Color = kit.shellColor
+			part.Material = kit.shellMaterial
+		elseif role == "Cymbal" then
+			part.Color = kit.cymbalColor
+			part.Material = kit.cymbalMaterial
+		end
+	end
+end
+
+return GarageBuilder
+</ProtectedString></Properties></Item><Item class="Script" referent="RBX16"><Properties><string name="Name">GameServer</string><ProtectedString name="Source">-- Location: ServerScriptService &gt; GameServer (Script)
+-- Owns remotes, per-player garages, song sessions, rewards and the kit shop.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
+
+local GameConfig = require(ReplicatedStorage:WaitForChild("GameConfig"))
+local DataManager = require(script.Parent:WaitForChild("DataManager"))
+local GarageBuilder = require(script.Parent:WaitForChild("GarageBuilder"))
+
+local AUTOSAVE_INTERVAL_SECONDS = 180
+local SHUTDOWN_SAVE_TIMEOUT_SECONDS = 25
+local PLOT_SPACING = 400
+local REMOTE_COOLDOWN_SECONDS = 0.4
+local HIT_ALLOWANCE = 4 -- extra hits tolerated for lag when validating a run
+local COMPLETION_GRACE_SECONDS = 1.5
+local MAX_REASONABLE_COUNT = 100000
+local RESEAT_DELAY_SECONDS = 0.3
+
+-- Night-time garage mood
+Lighting.ClockTime = 20.5
+Lighting.Brightness = 1
+Lighting.Ambient = Color3.fromRGB(45, 45, 60)
+Lighting.OutdoorAmbient = Color3.fromRGB(70, 70, 100)
+
+-- Remotes ----------------------------------------------------------------
+local remotesFolder = Instance.new("Folder")
+remotesFolder.Name = "Remotes"
+local function makeRemote(className: string, name: string)
+	local remote = Instance.new(className)
+	remote.Name = name
+	remote.Parent = remotesFolder
+	return remote
+end
+local StartSong = makeRemote("RemoteEvent", "StartSong")
+local EndSong = makeRemote("RemoteEvent", "EndSong")
+local SongResult = makeRemote("RemoteEvent", "SongResult")
+local DataUpdated = makeRemote("RemoteEvent", "DataUpdated")
+local GetData = makeRemote("RemoteFunction", "GetData")
+local BuyKit = makeRemote("RemoteFunction", "BuyKit")
+local EquipKit = makeRemote("RemoteFunction", "EquipKit")
+remotesFolder.Parent = ReplicatedStorage
+
+local plotsFolder = Instance.new("Folder")
+plotsFolder.Name = "Plots"
+plotsFolder.Parent = workspace
+
+local plotOwners = {} -- [plotIndex] = Player
+local playerPlots = {} -- [Player] = { index = number, garage = Model }
+local sessions = {} -- [Player] = { songId = string, startedAt = number }
+local lastRemoteCall = {} -- [Player] = { [remoteName] = os.clock() }
+
+-- Helpers ----------------------------------------------------------------
+local function isRateLimited(player: Player, remoteName: string): boolean
+	local calls = lastRemoteCall[player] or {}
+	local now = os.clock()
+	if calls[remoteName] and now - calls[remoteName] &lt; REMOTE_COOLDOWN_SECONDS then
+		return true
+	end
+	local updated = table.clone(calls)
+	updated[remoteName] = now
+	lastRemoteCall[player] = updated
+	return false
+end
+
+local function isValidCount(value): boolean
+	return type(value) == "number" and value &gt;= 0 and value == math.floor(value) and value &lt; MAX_REASONABLE_COUNT
+end
+
+local function claimPlot(player: Player): number
+	local index = 0
+	while plotOwners[index] do
+		index += 1
+	end
+	plotOwners[index] = player
+	return index
+end
+
+local function createLeaderstats(player: Player, data)
+	local stats = Instance.new("Folder")
+	stats.Name = "leaderstats"
+	local level = Instance.new("IntValue")
+	level.Name = "Level"
+	level.Value = data.level
+	level.Parent = stats
+	local notes = Instance.new("IntValue")
+	notes.Name = "Notes"
+	notes.Value = data.notes
+	notes.Parent = stats
+	stats.Parent = player
+end
+
+local function syncPlayer(player: Player, data)
+	local stats = player:FindFirstChild("leaderstats")
+	if stats then
+		stats.Level.Value = data.level
+		stats.Notes.Value = data.notes
+	end
+	DataUpdated:FireClient(player, data)
+end
+
+local function seatCharacter(player: Player, character: Model)
+	local plot = playerPlots[player]
+	if not plot then
+		return
+	end
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if not humanoid or not root then
+		warn("[GameServer] Character for " .. player.Name .. " is missing a Humanoid/HumanoidRootPart")
+		return
+	end
+	if not character:IsDescendantOf(workspace) then
+		character.AncestryChanged:Wait()
+	end
+	task.wait(0.1)
+
+	humanoid.UseJumpPower = true
+	humanoid.JumpPower = 0
+	local seat = plot.garage.DrumKit.DrumSeat
+	character:PivotTo(seat.CFrame * CFrame.new(0, 3, 0))
+	seat:Sit(humanoid)
+
+	humanoid:GetPropertyChangedSignal("Sit"):Connect(function()
+		if humanoid.Sit then
+			return
+		end
+		task.wait(RESEAT_DELAY_SECONDS)
+		if character.Parent and playerPlots[player] and not humanoid.Sit then
+			seat:Sit(humanoid)
+		end
+	end)
+end
+
+-- Players ----------------------------------------------------------------
+local function onPlayerAdded(player: Player)
+	local data = DataManager.load(player)
+	if not data then
+		player:Kick("We couldn't load your save data. Please rejoin in a moment!")
+		return
+	end
+	if not player.Parent then
+		DataManager.release(player)
+		return
+	end
+
+	createLeaderstats(player, data)
+
+	local index = claimPlot(player)
+	local garage = GarageBuilder.build(CFrame.new((index + 1) * PLOT_SPACING, 1, 0), player)
+	GarageBuilder.applyKit(garage, data.equippedKit)
+	garage.ModelStreamingMode = Enum.ModelStreamingMode.PersistentPerPlayer
+	garage.Parent = plotsFolder
+	garage:AddPersistentPlayer(player)
+	playerPlots[player] = { index = index, garage = garage }
+	player:SetAttribute("GarageName", garage.Name)
+
+	player.CharacterAdded:Connect(function(character)
+		seatCharacter(player, character)
+	end)
+	if player.Character then
+		task.spawn(seatCharacter, player, player.Character)
+	end
+
+	syncPlayer(player, data)
+end
+
+local function onPlayerRemoving(player: Player)
+	sessions[player] = nil
+	lastRemoteCall[player] = nil
+	DataManager.release(player)
+	local plot = playerPlots[player]
+	if plot then
+		plot.garage:Destroy()
+		plotOwners[plot.index] = nil
+		playerPlots[player] = nil
+	end
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+Players.PlayerRemoving:Connect(onPlayerRemoving)
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(onPlayerAdded, player)
+end
+
+-- Songs ------------------------------------------------------------------
+local function validateStats(stats, song, elapsed: number)
+	if type(stats) ~= "table" then
+		return nil, "stats is not a table"
+	end
+	local counts = {}
+	for _, key in ipairs({ "perfect", "good", "ok", "miss", "maxCombo", "score" }) do
+		if not isValidCount(stats[key]) then
+			return nil, "invalid " .. key
+		end
+		counts[key] = stats[key]
+	end
+	local hits = counts.perfect + counts.good + counts.ok
+	local playedSeconds = math.min(elapsed, song.duration) + COMPLETION_GRACE_SECONDS
+	local beatsPossible = math.floor(playedSeconds * song.bpm / 60) + 1
+	if hits &gt; beatsPossible + HIT_ALLOWANCE then
+		return nil, string.format("%d hits but only %d beats", hits, beatsPossible)
+	end
+	if counts.maxCombo &gt; hits then
+		return nil, "combo higher than hits"
+	end
+	local grades = GameConfig.Grades
+	local maxScore = (counts.perfect * grades.PERFECT.points + counts.good * grades.GOOD.points + counts.ok * grades.OK.points)
+		* GameConfig.Combo.MAX_MULTIPLIER
+	if counts.score &gt; maxScore then
+		return nil, "score too high"
+	end
+	return counts, nil
+end
+
+local function applyRewards(data, song, counts, rewards)
+	local best = data.bestScores[song.id] or 0
+	data.xp += rewards.xp
+	data.notes += rewards.notes
+	data.songsPlayed += 1
+	data.bestScores[song.id] = math.max(best, counts.score)
+	while data.level &lt; GameConfig.Progression.MAX_LEVEL and data.xp &gt;= GameConfig.xpToNextLevel(data.level) do
+		data.xp -= GameConfig.xpToNextLevel(data.level)
+		data.level += 1
+	end
+	return data
+end
+
+StartSong.OnServerEvent:Connect(function(player: Player, songId)
+	if isRateLimited(player, "StartSong") or type(songId) ~= "string" then
+		return
+	end
+	local song = GameConfig.getSong(songId)
+	local data = DataManager.get(player)
+	if not song or not data or data.level &lt; song.unlockLevel then
+		return
+	end
+	sessions[player] = { songId = song.id, startedAt = os.clock() }
+end)
+
+EndSong.OnServerEvent:Connect(function(player: Player, stats)
+	if isRateLimited(player, "EndSong") then
+		return
+	end
+	local session = sessions[player]
+	if not session then
+		SongResult:FireClient(player, { ok = false, message = "No song was running." })
+		return
+	end
+	sessions[player] = nil
+
+	local song = GameConfig.getSong(session.songId)
+	local elapsed = os.clock() - session.startedAt
+	local counts, reason = validateStats(stats, song, elapsed)
+	if not counts then
+		warn(string.format("[GameServer] Rejected run from %s: %s", player.Name, tostring(reason)))
+		SongResult:FireClient(player, { ok = false, message = "That run couldn't be verified." })
+		return
+	end
+
+	local before = DataManager.get(player)
+	if not before then
+		return
+	end
+	local completion = math.clamp((elapsed + COMPLETION_GRACE_SECONDS) / song.duration, 0, 1)
+	local rewards = GameConfig.calculateRewards(counts, completion)
+	local after = DataManager.update(player, function(data)
+		return applyRewards(data, song, counts, rewards)
+	end)
+
+	syncPlayer(player, after)
+	SongResult:FireClient(player, {
+		ok = true,
+		songId = song.id,
+		songName = song.name,
+		score = counts.score,
+		maxCombo = counts.maxCombo,
+		accuracy = rewards.accuracy,
+		rank = rewards.rank,
+		xp = rewards.xp,
+		notes = rewards.notes,
+		completion = completion,
+		isNewBest = counts.score &gt; (before.bestScores[song.id] or 0),
+		leveledUp = after.level &gt; before.level,
+		level = after.level,
+	})
+end)
+
+-- Shop -------------------------------------------------------------------
+local function applyKitToGarage(player: Player, kitId: string)
+	local plot = playerPlots[player]
+	if plot then
+		GarageBuilder.applyKit(plot.garage, kitId)
+	end
+end
+
+GetData.OnServerInvoke = function(player: Player)
+	return DataManager.get(player)
+end
+
+BuyKit.OnServerInvoke = function(player: Player, kitId)
+	if isRateLimited(player, "BuyKit") then
+		return { ok = false, message = "Slow down!" }
+	end
+	local kit = type(kitId) == "string" and GameConfig.getKit(kitId) or nil
+	local data = DataManager.get(player)
+	if not kit or not data then
+		return { ok = false, message = "That kit doesn't exist." }
+	end
+	if data.ownedKits[kit.id] then
+		return { ok = false, message = "You already own " .. kit.name .. "." }
+	end
+	if data.level &lt; kit.unlockLevel then
+		return { ok = false, message = string.format("Reach Level %d to unlock %s.", kit.unlockLevel, kit.name) }
+	end
+	if data.notes &lt; kit.price then
+		return { ok = false, message = string.format("You need %d more Notes.", kit.price - data.notes) }
+	end
+
+	local after = DataManager.update(player, function(current)
+		current.notes -= kit.price
+		current.ownedKits[kit.id] = true
+		current.equippedKit = kit.id
+		return current
+	end)
+	applyKitToGarage(player, kit.id)
+	syncPlayer(player, after)
+	return { ok = true, message = kit.name .. " unlocked!" }
+end
+
+EquipKit.OnServerInvoke = function(player: Player, kitId)
+	if isRateLimited(player, "EquipKit") then
+		return { ok = false, message = "Slow down!" }
+	end
+	local data = DataManager.get(player)
+	if type(kitId) ~= "string" or not data or not data.ownedKits[kitId] then
+		return { ok = false, message = "You don't own that kit." }
+	end
+	local after = DataManager.update(player, function(current)
+		current.equippedKit = kitId
+		return current
+	end)
+	applyKitToGarage(player, kitId)
+	syncPlayer(player, after)
+	return { ok = true, message = "Kit equipped!" }
+end
+
+-- Saving -----------------------------------------------------------------
+task.spawn(function()
+	while true do
+		task.wait(AUTOSAVE_INTERVAL_SECONDS)
+		for _, player in ipairs(DataManager.getLoadedPlayers()) do
+			task.spawn(DataManager.save, player)
+		end
+	end
+end)
+
+game:BindToClose(function()
+	local pending = 0
+	for _, player in ipairs(DataManager.getLoadedPlayers()) do
+		pending += 1
+		task.spawn(function()
+			DataManager.save(player)
+			pending -= 1
+		end)
+	end
+	local deadline = os.clock() + SHUTDOWN_SAVE_TIMEOUT_SECONDS
+	while pending &gt; 0 and os.clock() &lt; deadline do
+		task.wait(0.1)
+	end
+end)
+</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX4"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX5"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">UIKit</string><ProtectedString name="Source">-- Location: StarterPlayer &gt; StarterPlayerScripts &gt; UIKit (ModuleScript)
+-- Small helpers for building the chunky, colorful UI in code.
+
+local TweenService = game:GetService("TweenService")
+
+local UIKit = {}
+
+UIKit.FONT = Enum.Font.FredokaOne
+
+function UIKit.create(className: string, props, children)
+	local instance = Instance.new(className)
+	for key, value in pairs(props or {}) do
+		if key ~= "Parent" then
+			instance[key] = value
+		end
+	end
+	for _, child in ipairs(children or {}) do
+		child.Parent = instance
+	end
+	if props and props.Parent then
+		instance.Parent = props.Parent
+	end
+	return instance
+end
+
+local function merge(defaults, overrides)
+	local result = table.clone(defaults)
+	for key, value in pairs(overrides or {}) do
+		result[key] = value
+	end
+	return result
+end
+
+function UIKit.corner(scale: number?)
+	return UIKit.create("UICorner", { CornerRadius = UDim.new(scale or 0.2, 0) })
+end
+
+function UIKit.border(color: Color3, thickness: number?)
+	return UIKit.create("UIStroke", {
+		Color = color,
+		Thickness = thickness or 3,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	})
+end
+
+function UIKit.textStroke(color: Color3?, thickness: number?)
+	return UIKit.create("UIStroke", {
+		Color = color or Color3.new(0, 0, 0),
+		Thickness = thickness or 2,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
+	})
+end
+
+function UIKit.label(props)
+	local merged = merge({
+		BackgroundTransparency = 1,
+		Font = UIKit.FONT,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextScaled = true,
+		Text = "",
+	}, props)
+	return UIKit.create("TextLabel", merged, { UIKit.textStroke() })
+end
+
+function UIKit.button(props)
+	local merged = merge({
+		Font = UIKit.FONT,
+		TextColor3 = Color3.fromRGB(12, 12, 18),
+		TextScaled = true,
+		AutoButtonColor = true,
+		BorderSizePixel = 0,
+	}, props)
+	return UIKit.create("TextButton", merged, {
+		UIKit.corner(0.3),
+		UIKit.border(Color3.new(1, 1, 1), 2),
+		UIKit.create("UIPadding", {
+			PaddingTop = UDim.new(0.12, 0),
+			PaddingBottom = UDim.new(0.12, 0),
+			PaddingLeft = UDim.new(0.06, 0),
+			PaddingRight = UDim.new(0.06, 0),
+		}),
+	})
+end
+
+-- Quick "pop" scale bounce, the core of the juicy UI feel.
+function UIKit.pop(guiObject: GuiObject, fromScale: number?)
+	local scale = guiObject:FindFirstChildOfClass("UIScale") or UIKit.create("UIScale", { Parent = guiObject })
+	scale.Scale = fromScale or 1.35
+	TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+end
+
+function UIKit.formatNumber(value: number): string
+	local text = tostring(math.floor(value))
+	local formatted, replaced = text, 0
+	repeat
+		formatted, replaced = string.gsub(formatted, "^(-?%d+)(%d%d%d)", "%1,%2")
+	until replaced == 0
+	return formatted
+end
+
+return UIKit
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">BeatJudge</string><ProtectedString name="Source">-- Location: StarterPlayer &gt; StarterPlayerScripts &gt; BeatJudge (ModuleScript)
+-- Pure timing logic for "drum freely": every hit is graded against the nearest beat.
+-- Each beat can only score once, so spamming pads doesn't farm points.
+
+local BeatJudge = {}
+BeatJudge.__index = BeatJudge
+
+function BeatJudge.new(bpm: number, offset: number?, timing)
+	assert(type(bpm) == "number" and bpm &gt; 0, "BeatJudge.new: bpm must be a positive number")
+	assert(type(timing) == "table", "BeatJudge.new: timing table is required")
+	return setmetatable({
+		beatLength = 60 / bpm,
+		offset = offset or 0,
+		timing = timing,
+		claimedBeats = {},
+		lastClaimedBeat = nil,
+	}, BeatJudge)
+end
+
+function BeatJudge:getBeatPosition(songTime: number): number
+	return (songTime - self.offset) / self.beatLength
+end
+
+function BeatJudge:getCurrentBeat(songTime: number): number
+	return math.floor(self:getBeatPosition(songTime))
+end
+
+-- Returns the nearest beat index and how many seconds away from it the hit was.
+function BeatJudge:nearestBeat(songTime: number): (number, number)
+	local position = self:getBeatPosition(songTime)
+	local index = math.floor(position + 0.5)
+	return index, math.abs(position - index) * self.beatLength
+end
+
+function BeatJudge:gradeForDistance(distance: number): string
+	local timing = self.timing
+	if distance &lt;= timing.PERFECT_WINDOW then
+		return "PERFECT"
+	elseif distance &lt;= timing.GOOD_WINDOW then
+		return "GOOD"
+	elseif distance &lt;= timing.OK_WINDOW then
+		return "OK"
+	end
+	return "MISS"
+end
+
+-- Returns "PERFECT" | "GOOD" | "OK" | "MISS", or nil when the hit doesn't count
+-- (before the first beat, or that beat was already scored).
+function BeatJudge:judge(songTime: number): string?
+	local index, distance = self:nearestBeat(songTime)
+	if index &lt; 0 or self.claimedBeats[index] then
+		return nil
+	end
+	local grade = self:gradeForDistance(distance)
+	if grade ~= "MISS" then
+		self.claimedBeats[index] = true
+		self.lastClaimedBeat = index
+	end
+	return grade
+end
+
+-- True when the player has stopped drumming for too many beats.
+function BeatJudge:isGrooveLost(songTime: number): boolean
+	if self.lastClaimedBeat == nil then
+		return false
+	end
+	return self:getCurrentBeat(songTime) - self.lastClaimedBeat &gt; self.timing.GROOVE_LOST_BEATS
+end
+
+return BeatJudge
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">Escalation</string><ProtectedString name="Source">-- Location: StarterPlayer &gt; StarterPlayerScripts &gt; Escalation (ModuleScript)
+-- Makes the garage react to your drumming. All changes are local to your screen.
+-- Tier 1: neighbors show up. Tier 2: walls + roof blow away, block party, spotlights.
+-- Tier 3: pyro, sparks, color-cycling lights.
+
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local GameConfig = require(ReplicatedStorage:WaitForChild("GameConfig"))
+
+local Escalation = {}
+Escalation.__index = Escalation
+
+local Colors = GameConfig.Colors
+local BOUNCE_HEIGHTS = { [0] = 0.3, [1] = 0.7, [2] = 1.2, [3] = 1.8 }
+local BOUNCE_DURATION = 0.28
+local BREAKAWAY_DISTANCE = 45
+local BREAKAWAY_TIME = 1.6
+local BULB_FLASH = 1.8
+local PAD_FLASH_BRIGHTNESS = 5
+local PAD_FLASH_TIME = 0.18
+local SPARK_BURST = 25
+local SPOT_COLORS = { Colors.Gold, Colors.Blue, Colors.Red, Colors.Purple, Colors.Green }
+
+local function setVisible(container: Instance, visible: boolean)
+	for _, item in ipairs(container:GetDescendants()) do
+		if item:IsA("BasePart") or item:IsA("Decal") then
+			item.Transparency = visible and 0 or 1
+		end
+	end
+end
+
+local function collect(container: Instance, className: string)
+	local found = {}
+	for _, item in ipairs(container:GetDescendants()) do
+		if item:IsA(className) then
+			table.insert(found, item)
+		end
+	end
+	return found
+end
+
+-- Each drum gets a hidden light that flashes on hit (so it never fights the kit's colors).
+local function makeHitFlash(part: BasePart, color: Color3): PointLight
+	local light = part:FindFirstChild("HitFlash") or Instance.new("PointLight")
+	light.Name = "HitFlash"
+	light.Color = color
+	light.Range = 10
+	light.Brightness = 0
+	light.Parent = part
+	return light
+end
+
+function Escalation.new(garage: Model)
+	local self = setmetatable({}, Escalation)
+	self.garage = garage
+	self.tier = 0
+	self.beatClock = 0
+	self.cycleSpots = false
+	self.tweens = {}
+
+	self.crowds = {
+		[0] = garage:WaitForChild("Crowd0"),
+		[1] = garage:WaitForChild("Crowd1"),
+		[2] = garage:WaitForChild("Crowd2"),
+	}
+	self.fans = {}
+	for tier = 0, 2 do
+		for _, fan in ipairs(self.crowds[tier]:GetChildren()) do
+			table.insert(self.fans, { model = fan, base = fan:GetPivot(), tier = tier, delay = math.random() * 0.08 })
+		end
+	end
+
+	self.breakaway = {}
+	for _, part in ipairs(collect(garage:WaitForChild("Breakaway"), "BasePart")) do
+		table.insert(self.breakaway, { part = part, cframe = part.CFrame, transparency = part.Transparency })
+	end
+	self.posterGuis = collect(garage.Breakaway, "SurfaceGui")
+
+	local bulb = garage:WaitForChild("Decor"):WaitForChild("Bulb")
+	self.bulbLight = bulb:FindFirstChildOfClass("PointLight")
+	self.bulbBrightness = self.bulbLight and self.bulbLight.Brightness or 1
+
+	local showFx = garage:WaitForChild("ShowFx")
+	self.spotRigs = showFx:WaitForChild("Spotlights")
+	self.spotLights = collect(self.spotRigs, "SpotLight")
+	self.pyro = showFx:WaitForChild("Pyro")
+	self.fires = collect(self.pyro, "Fire")
+	self.sparks = collect(self.pyro, "ParticleEmitter")
+
+	self.padLights = {}
+	local kit = garage:WaitForChild("DrumKit")
+	for _, pad in ipairs(GameConfig.Pads) do
+		local part = kit:FindFirstChild(pad.id)
+		if part then
+			self.padLights[pad.id] = makeHitFlash(part, pad.color)
+		end
+	end
+
+	self:reset()
+	return self
+end
+
+function Escalation:_track(tween: Tween)
+	table.insert(self.tweens, tween)
+	tween:Play()
+end
+
+function Escalation:reset()
+	for _, tween in ipairs(self.tweens) do
+		tween:Cancel()
+	end
+	self.tweens = {}
+	self.tier = 0
+	self.cycleSpots = false
+
+	setVisible(self.crowds[0], true)
+	setVisible(self.crowds[1], false)
+	setVisible(self.crowds[2], false)
+	for _, fan in ipairs(self.fans) do
+		fan.model:PivotTo(fan.base)
+	end
+	for _, entry in ipairs(self.breakaway) do
+		entry.part.CFrame = entry.cframe
+		entry.part.Transparency = entry.transparency
+	end
+	for _, gui in ipairs(self.posterGuis) do
+		gui.Enabled = true
+	end
+
+	setVisible(self.spotRigs, false)
+	for _, spot in ipairs(self.spotLights) do
+		spot.Enabled = false
+		spot.Color = Colors.Gold
+	end
+	setVisible(self.pyro, false)
+	for _, fire in ipairs(self.fires) do
+		fire.Enabled = false
+	end
+	for _, emitter in ipairs(self.sparks) do
+		emitter.Enabled = false
+	end
+	if self.bulbLight then
+		self.bulbLight.Brightness = self.bulbBrightness
+	end
+end
+
+function Escalation:_blowAway()
+	for _, gui in ipairs(self.posterGuis) do
+		gui.Enabled = false
+	end
+	for _, entry in ipairs(self.breakaway) do
+		local direction = entry.part:GetAttribute("BlowDir") or Vector3.yAxis
+		local spin = CFrame.Angles(math.random() * 2 - 1, math.random() * 2 - 1, math.random() * 2 - 1)
+		local target = (entry.cframe + direction.Unit * BREAKAWAY_DISTANCE) * spin
+		local info = TweenInfo.new(BREAKAWAY_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		self:_track(TweenService:Create(entry.part, info, { CFrame = target, Transparency = 1 }))
+	end
+end
+
+function Escalation:_applyTier(tier: number)
+	if tier == 1 then
+		setVisible(self.crowds[1], true)
+	elseif tier == 2 then
+		setVisible(self.crowds[2], true)
+		self:_blowAway()
+		setVisible(self.spotRigs, true)
+		for _, spot in ipairs(self.spotLights) do
+			spot.Enabled = true
+		end
+	elseif tier == 3 then
+		setVisible(self.pyro, true)
+		for _, fire in ipairs(self.fires) do
+			fire.Enabled = true
+		end
+		for _, emitter in ipairs(self.sparks) do
+			emitter.Enabled = true
+		end
+		self.cycleSpots = true
+	end
+end
+
+-- Only goes up during a song. Walls don't rebuild themselves mid-show.
+function Escalation:setTier(tier: number)
+	for nextTier = self.tier + 1, tier do
+		self:_applyTier(nextTier)
+	end
+	self.tier = math.max(self.tier, tier)
+end
+
+function Escalation:onBeat(beatIndex: number)
+	self.beatClock = os.clock()
+	if self.bulbLight then
+		self.bulbLight.Brightness = self.bulbBrightness * BULB_FLASH
+	end
+	if self.cycleSpots then
+		local color = SPOT_COLORS[(beatIndex % #SPOT_COLORS) + 1]
+		for _, spot in ipairs(self.spotLights) do
+			spot.Color = color
+		end
+	end
+end
+
+function Escalation:hitPad(padId: string)
+	local light = self.padLights[padId]
+	if light then
+		light.Brightness = PAD_FLASH_BRIGHTNESS
+		TweenService:Create(light, TweenInfo.new(PAD_FLASH_TIME), { Brightness = 0 }):Play()
+	end
+	if padId == "Crash" and self.tier &gt;= 3 then
+		for _, emitter in ipairs(self.sparks) do
+			emitter:Emit(SPARK_BURST)
+		end
+	end
+end
+
+-- Call every frame: crowd bounces on the beat, bulb settles back down.
+function Escalation:update(deltaTime: number)
+	local elapsed = os.clock() - self.beatClock
+	if elapsed &lt; BOUNCE_DURATION + 0.2 then
+		local height = BOUNCE_HEIGHTS[self.tier] or 0
+		for _, fan in ipairs(self.fans) do
+			if fan.tier &lt;= self.tier then
+				local progress = math.clamp((elapsed - fan.delay) / BOUNCE_DURATION, 0, 1)
+				fan.model:PivotTo(fan.base + Vector3.new(0, math.sin(progress * math.pi) * height, 0))
+			end
+		end
+	end
+	if self.bulbLight and self.bulbLight.Brightness &gt; self.bulbBrightness then
+		local settled = self.bulbLight.Brightness - deltaTime * self.bulbBrightness * 4
+		self.bulbLight.Brightness = math.max(self.bulbBrightness, settled)
+	end
+end
+
+return Escalation
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">HudUI</string><ProtectedString name="Source">-- Location: StarterPlayer &gt; StarterPlayerScripts &gt; HudUI (ModuleScript)
+-- In-song HUD: song + progress, score, combo, grade popups, banners, and the drum pads.
+
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local GameConfig = require(ReplicatedStorage:WaitForChild("GameConfig"))
+local UIKit = require(script.Parent:WaitForChild("UIKit"))
+
+local Colors = GameConfig.Colors
+local create = UIKit.create
+
+local PAD_FLASH_TIME = 0.15
+local GRADE_SHOW_TIME = 0.5
+local BANNER_SHOW_TIME = 2.2
+local MIN_COMBO_SHOWN = 2
+
+local HudUI = {}
+HudUI.__index = HudUI
+
+function HudUI.new(playerGui: PlayerGui, onPadPressed, onQuit)
+	local self = setmetatable({ pads = {}, gradeToken = 0, bannerToken = 0 }, HudUI)
+	self.gui = create("ScreenGui", {
+		Name = "DrumHud",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		Enabled = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = playerGui,
+	})
+	self:_buildTopBar(onQuit)
+	self:_buildCenter()
+	self:_buildPads(onPadPressed)
+	return self
+end
+
+function HudUI:_buildTopBar(onQuit)
+	local songCard = create("Frame", {
+		BackgroundColor3 = Colors.Black,
+		BackgroundTransparency = 0.2,
+		Position = UDim2.fromScale(0.02, 0.03),
+		Size = UDim2.fromScale(0.32, 0.1),
+		Parent = self.gui,
+	}, { UIKit.corner(0.25), UIKit.border(Colors.Blue, 3) })
+	self.songLabel = UIKit.label({
+		Position = UDim2.fromScale(0.05, 0.08),
+		Size = UDim2.fromScale(0.72, 0.5),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = songCard,
+	})
+	local barBack = create("Frame", {
+		BackgroundColor3 = Colors.PanelLight,
+		Position = UDim2.fromScale(0.05, 0.66),
+		Size = UDim2.fromScale(0.9, 0.18),
+		Parent = songCard,
+	}, { UIKit.corner(1) })
+	self.progressFill = create("Frame", {
+		BackgroundColor3 = Colors.Gold,
+		Size = UDim2.fromScale(0, 1),
+		Parent = barBack,
+	}, { UIKit.corner(1) })
+	local quitButton = UIKit.button({
+		Text = "X",
+		BackgroundColor3 = Colors.Red,
+		TextColor3 = Colors.White,
+		Position = UDim2.fromScale(0.82, 0.06),
+		Size = UDim2.fromScale(0.14, 0.54),
+		Parent = songCard,
+	})
+	quitButton.Activated:Connect(onQuit)
+
+	local scoreCard = create("Frame", {
+		BackgroundColor3 = Colors.Black,
+		BackgroundTransparency = 0.2,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(0.98, 0.03),
+		Size = UDim2.fromScale(0.26, 0.1),
+		Parent = self.gui,
+	}, { UIKit.corner(0.25), UIKit.border(Colors.Gold, 3) })
+	self.scoreLabel = UIKit.label({
+		Text = "0",
+		TextColor3 = Colors.Gold,
+		Position = UDim2.fromScale(0.05, 0.08),
+		Size = UDim2.fromScale(0.62, 0.84),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = scoreCard,
+	})
+	self.multiplierLabel = UIKit.label({
+		Text = "x1",
+		TextColor3 = Colors.Blue,
+		Position = UDim2.fromScale(0.68, 0.15),
+		Size = UDim2.fromScale(0.28, 0.7),
+		Parent = scoreCard,
+	})
+end
+
+function HudUI:_centerLabel(props)
+	local merged = table.clone(props)
+	merged.AnchorPoint = Vector2.new(0.5, 0.5)
+	merged.Visible = false
+	merged.Parent = self.gui
+	return UIKit.label(merged)
+end
+
+function HudUI:_buildCenter()
+	self.comboLabel = self:_centerLabel({ Position = UDim2.fromScale(0.5, 0.27), Size = UDim2.fromScale(0.3, 0.13), TextColor3 = Colors.Gold })
+	self.comboCaption = self:_centerLabel({ Text = "COMBO", Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromScale(0.16, 0.05), TextColor3 = Colors.White })
+	self.gradeLabel = self:_centerLabel({ Position = UDim2.fromScale(0.5, 0.46), Size = UDim2.fromScale(0.36, 0.08) })
+	self.bannerLabel = self:_centerLabel({ Position = UDim2.fromScale(0.5, 0.17), Size = UDim2.fromScale(0.7, 0.08), TextColor3 = Colors.Gold })
+	self.countdownLabel = self:_centerLabel({ Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromScale(0.35, 0.24), TextColor3 = Colors.Gold })
+	self.hintLabel = self:_centerLabel({ Position = UDim2.fromScale(0.5, 0.62), Size = UDim2.fromScale(0.6, 0.06), TextColor3 = Colors.Blue })
+end
+
+function HudUI:_buildPads(onPadPressed)
+	local bar = create("Frame", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(0.5, 0.97),
+		Size = UDim2.fromScale(0.96, 0.22),
+		Parent = self.gui,
+	}, {
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0.012, 0),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	local showKeys = UserInputService.KeyboardEnabled
+
+	for order, pad in ipairs(GameConfig.Pads) do
+		local stroke = UIKit.border(Colors.White, 3)
+		local button = create("TextButton", {
+			Name = pad.id,
+			Text = "",
+			AutoButtonColor = false,
+			BackgroundColor3 = pad.color,
+			BackgroundTransparency = 0.1,
+			Size = UDim2.fromScale(0.19, 1),
+			LayoutOrder = order,
+			Parent = bar,
+		}, { UIKit.corner(0.25), stroke })
+		UIKit.label({
+			Text = pad.label,
+			Position = UDim2.fromScale(0.08, 0.2),
+			Size = UDim2.fromScale(0.84, 0.4),
+			Parent = button,
+		})
+		if showKeys then
+			UIKit.label({
+				Text = "[" .. pad.keyLabel .. "]",
+				TextColor3 = Colors.Black,
+				Position = UDim2.fromScale(0.2, 0.65),
+				Size = UDim2.fromScale(0.6, 0.22),
+				Parent = button,
+			}):FindFirstChildOfClass("UIStroke"):Destroy()
+		end
+		button.InputBegan:Connect(function(input: InputObject)
+			local inputType = input.UserInputType
+			if inputType == Enum.UserInputType.Touch or inputType == Enum.UserInputType.MouseButton1 then
+				onPadPressed(pad.id)
+			end
+		end)
+		self.pads[pad.id] = { button = button, color = pad.color, stroke = stroke }
+	end
+end
+
+function HudUI:setVisible(isVisible: boolean)
+	self.gui.Enabled = isVisible
+end
+
+function HudUI:setSong(song)
+	self.songLabel.Text = string.format("%s  •  %s", song.name, song.genre)
+	self.progressFill.Size = UDim2.fromScale(0, 1)
+end
+
+function HudUI:setProgress(alpha: number)
+	self.progressFill.Size = UDim2.fromScale(math.clamp(alpha, 0, 1), 1)
+end
+
+function HudUI:setScore(score: number, multiplier: number)
+	self.scoreLabel.Text = UIKit.formatNumber(score)
+	local text = "x" .. tostring(multiplier)
+	if self.multiplierLabel.Text ~= text then
+		self.multiplierLabel.Text = text
+		UIKit.pop(self.multiplierLabel)
+	end
+end
+
+function HudUI:setCombo(combo: number)
+	local visible = combo &gt;= MIN_COMBO_SHOWN
+	self.comboLabel.Visible = visible
+	self.comboCaption.Visible = visible
+	self.comboLabel.Text = tostring(combo)
+	if visible then
+		UIKit.pop(self.comboLabel, combo % 10 == 0 and 1.6 or 1.15)
+	end
+end
+
+function HudUI:showGrade(text: string, color: Color3)
+	self.gradeToken += 1
+	local token = self.gradeToken
+	self.gradeLabel.Text = text
+	self.gradeLabel.TextColor3 = color
+	self.gradeLabel.Visible = true
+	UIKit.pop(self.gradeLabel)
+	task.delay(GRADE_SHOW_TIME, function()
+		if self.gradeToken == token then
+			self.gradeLabel.Visible = false
+		end
+	end)
+end
+
+function HudUI:showBanner(text: string)
+	self.bannerToken += 1
+	local token = self.bannerToken
+	self.bannerLabel.Text = text
+	self.bannerLabel.Visible = true
+	UIKit.pop(self.bannerLabel, 1.8)
+	task.delay(BANNER_SHOW_TIME, function()
+		if self.bannerToken == token then
+			self.bannerLabel.Visible = false
+		end
+	end)
+end
+
+function HudUI:showCountdown(text: string?)
+	self.countdownLabel.Visible = text ~= nil
+	if text then
+		self.countdownLabel.Text = text
+		UIKit.pop(self.countdownLabel, 1.6)
+	end
+end
+
+function HudUI:showHint(text: string?)
+	self.hintLabel.Visible = text ~= nil
+	self.hintLabel.Text = text or ""
+end
+
+function HudUI:flashPad(padId: string)
+	local pad = self.pads[padId]
+	if not pad then
+		return
+	end
+	pad.button.BackgroundColor3 = Colors.White
+	TweenService:Create(pad.button, TweenInfo.new(PAD_FLASH_TIME), { BackgroundColor3 = pad.color }):Play()
+	UIKit.pop(pad.button, 0.9)
+end
+
+-- Pads breathe on every beat so you can feel the tempo even with no music.
+function HudUI:pulsePads()
+	for _, pad in pairs(self.pads) do
+		pad.stroke.Thickness = 7
+		TweenService:Create(pad.stroke, TweenInfo.new(0.2), { Thickness = 3 }):Play()
+	end
+end
+
+return HudUI
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">MenuUI</string><ProtectedString name="Source">-- Location: StarterPlayer &gt; StarterPlayerScripts &gt; MenuUI (ModuleScript)
+-- Between-song screens: header (level / XP / Notes), set list, kit shop, results, toasts.
+
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local GameConfig = require(ReplicatedStorage:WaitForChild("GameConfig"))
+local UIKit = require(script.Parent:WaitForChild("UIKit"))
+
+local Colors = GameConfig.Colors
+local create = UIKit.create
+
+local TOAST_TIME = 2.5
+local CARD_HEIGHT = 84
+local RANK_COLORS = { S = Colors.Gold, A = Colors.Green, B = Colors.Blue, C = Colors.Purple, D = Colors.Red }
+
+local MenuUI = {}
+MenuUI.__index = MenuUI
+
+-- callbacks: onPlaySong(songId), onBuyKit(kitId), onEquipKit(kitId), onBackToMenu()
+function MenuUI.new(playerGui: PlayerGui, callbacks)
+	local self = setmetatable({ callbacks = callbacks, toastToken = 0, data = nil }, MenuUI)
+	self.gui = create("ScreenGui", {
+		Name = "DrumMenu",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		Enabled = false,
+		DisplayOrder = 5,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = playerGui,
+	})
+	self.overlay = create("ScreenGui", {
+		Name = "DrumOverlay",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = 10,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = playerGui,
+	})
+	self:_buildHeader()
+	self:_buildSetList()
+	self:_buildKitPanel()
+	self:_buildResults()
+	self:_buildToast()
+	return self
+end
+
+local function panel(props, borderColor: Color3)
+	local merged = table.clone(props)
+	merged.BackgroundColor3 = merged.BackgroundColor3 or Colors.Panel
+	return create("Frame", merged, { UIKit.corner(0.08), UIKit.border(borderColor, 4) })
+end
+
+local function scrollList(parent: Instance, position: UDim2, size: UDim2)
+	return create("ScrollingFrame", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = position,
+		Size = size,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = Colors.Gold,
+		Parent = parent,
+	}, {
+		create("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+end
+
+local function clearCards(list: Instance)
+	for _, child in ipairs(list:GetChildren()) do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+end
+
+-- Header ------------------------------------------------------------------
+function MenuUI:_buildHeader()
+	local header = panel({
+		Position = UDim2.fromScale(0.02, 0.03),
+		Size = UDim2.fromScale(0.4, 0.19),
+		Parent = self.gui,
+	}, Colors.Gold)
+	UIKit.label({
+		Text = "🥁 " .. GameConfig.GAME_NAME,
+		TextColor3 = Colors.Gold,
+		Position = UDim2.fromScale(0.05, 0.06),
+		Size = UDim2.fromScale(0.9, 0.36),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = header,
+	})
+	local badge = create("Frame", {
+		BackgroundColor3 = Colors.Blue,
+		Position = UDim2.fromScale(0.05, 0.48),
+		Size = UDim2.fromScale(0.18, 0.42),
+		Parent = header,
+	}, { UIKit.corner(0.4), UIKit.border(Colors.White, 2) })
+	self.levelLabel = UIKit.label({ Text = "LV 1", Size = UDim2.fromScale(1, 1), Parent = badge })
+
+	local barBack = create("Frame", {
+		BackgroundColor3 = Colors.PanelLight,
+		Position = UDim2.fromScale(0.27, 0.52),
+		Size = UDim2.fromScale(0.42, 0.3),
+		Parent = header,
+	}, { UIKit.corner(1) })
+	self.xpFill = create("Frame", { BackgroundColor3 = Colors.Blue, Size = UDim2.fromScale(0, 1), Parent = barBack }, { UIKit.corner(1) })
+	self.xpLabel = UIKit.label({ Text = "0 / 500 XP", Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = barBack })
+	self.notesLabel = UIKit.label({
+		Text = "🎵 0",
+		TextColor3 = Colors.Gold,
+		Position = UDim2.fromScale(0.72, 0.48),
+		Size = UDim2.fromScale(0.25, 0.4),
+		Parent = header,
+	})
+
+	local kitsButton = UIKit.button({
+		Text = "🥁 KITS",
+		BackgroundColor3 = Colors.Gold,
+		Position = UDim2.fromScale(0.02, 0.25),
+		Size = UDim2.fromScale(0.16, 0.1),
+		Parent = self.gui,
+	})
+	kitsButton.Activated:Connect(function()
+		self:toggleKits(true)
+	end)
+end
+
+-- Set list ------------------------------------------------------------------
+function MenuUI:_buildSetList()
+	local setList = panel({
+		Position = UDim2.fromScale(0.6, 0.12),
+		Size = UDim2.fromScale(0.38, 0.6),
+		Parent = self.gui,
+	}, Colors.Blue)
+	UIKit.label({
+		Text = "🎶 SET LIST",
+		TextColor3 = Colors.Blue,
+		Position = UDim2.fromScale(0.05, 0.03),
+		Size = UDim2.fromScale(0.9, 0.1),
+		Parent = setList,
+	})
+	self.songList = scrollList(setList, UDim2.fromScale(0.04, 0.16), UDim2.fromScale(0.92, 0.8))
+end
+
+function MenuUI:_songCard(song, data, order: number)
+	local unlocked = data.level &gt;= song.unlockLevel
+	local card = create("Frame", {
+		BackgroundColor3 = Colors.Black,
+		Size = UDim2.new(1, -10, 0, CARD_HEIGHT),
+		LayoutOrder = order,
+		Parent = self.songList,
+	}, { UIKit.corner(0.2), UIKit.border(unlocked and Colors.Gold or Colors.Locked, 2) })
+	UIKit.label({
+		Text = song.name,
+		Position = UDim2.fromScale(0.04, 0.1),
+		Size = UDim2.fromScale(0.6, 0.42),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = card,
+	})
+	UIKit.label({
+		Text = string.format("%s • %d BPM", song.genre, song.bpm),
+		TextColor3 = Colors.Muted,
+		Position = UDim2.fromScale(0.04, 0.58),
+		Size = UDim2.fromScale(0.36, 0.28),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = card,
+	})
+	local best = data.bestScores[song.id]
+	UIKit.label({
+		Text = best and ("BEST " .. UIKit.formatNumber(best)) or "NEW!",
+		TextColor3 = Colors.Blue,
+		Position = UDim2.fromScale(0.41, 0.58),
+		Size = UDim2.fromScale(0.25, 0.28),
+		Parent = card,
+	})
+	local button = UIKit.button({
+		Text = unlocked and "PLAY ▶" or ("🔒 LV " .. song.unlockLevel),
+		BackgroundColor3 = unlocked and Colors.Gold or Colors.Locked,
+		AutoButtonColor = unlocked,
+		Position = UDim2.fromScale(0.68, 0.17),
+		Size = UDim2.fromScale(0.29, 0.66),
+		Parent = card,
+	})
+	button.Activated:Connect(function()
+		if unlocked then
+			self.callbacks.onPlaySong(song.id)
+		else
+			self:toast(string.format("Reach Level %d to unlock %s!", song.unlockLevel, song.name), Colors.Red)
+		end
+	end)
+end
+
+-- Kits ------------------------------------------------------------------------
+function MenuUI:_buildKitPanel()
+	self.kitPanel = panel({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.5, 0.64),
+		Visible = false,
+		Parent = self.overlay,
+	}, Colors.Gold)
+	UIKit.label({
+		Text = "🥁 DRUM KITS",
+		TextColor3 = Colors.Gold,
+		Position = UDim2.fromScale(0.05, 0.03),
+		Size = UDim2.fromScale(0.7, 0.1),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = self.kitPanel,
+	})
+	local closeButton = UIKit.button({
+		Text = "X",
+		BackgroundColor3 = Colors.Red,
+		TextColor3 = Colors.White,
+		Position = UDim2.fromScale(0.86, 0.03),
+		Size = UDim2.fromScale(0.1, 0.1),
+		Parent = self.kitPanel,
+	})
+	closeButton.Activated:Connect(function()
+		self:toggleKits(false)
+	end)
+	self.kitList = scrollList(self.kitPanel, UDim2.fromScale(0.04, 0.16), UDim2.fromScale(0.92, 0.8))
+end
+
+local function kitAction(kit, data)
+	if data.equippedKit == kit.id then
+		return "EQUIPPED", Colors.Green, nil
+	elseif data.ownedKits[kit.id] then
+		return "EQUIP", Colors.Blue, "equip"
+	elseif data.level &lt; kit.unlockLevel then
+		return "🔒 LV " .. kit.unlockLevel, Colors.Locked, "locked"
+	end
+	return "🎵 " .. UIKit.formatNumber(kit.price), Colors.Gold, "buy"
+end
+
+function MenuUI:_kitCard(kit, data, order: number)
+	local card = create("Frame", {
+		BackgroundColor3 = Colors.Black,
+		Size = UDim2.new(1, -10, 0, CARD_HEIGHT),
+		LayoutOrder = order,
+		Parent = self.kitList,
+	}, { UIKit.corner(0.2), UIKit.border(kit.shellColor, 2) })
+	create("Frame", {
+		BackgroundColor3 = kit.shellColor,
+		Position = UDim2.fromScale(0.03, 0.15),
+		Size = UDim2.fromScale(0.1, 0.7),
+		Parent = card,
+	}, { UIKit.corner(0.5), UIKit.border(kit.cymbalColor, 3) })
+	UIKit.label({
+		Text = kit.name,
+		Position = UDim2.fromScale(0.16, 0.1),
+		Size = UDim2.fromScale(0.5, 0.42),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = card,
+	})
+	UIKit.label({
+		Text = kit.description,
+		TextColor3 = Colors.Muted,
+		Position = UDim2.fromScale(0.16, 0.58),
+		Size = UDim2.fromScale(0.5, 0.28),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = card,
+	})
+	local text, color, action = kitAction(kit, data)
+	local button = UIKit.button({
+		Text = text,
+		BackgroundColor3 = color,
+		Position = UDim2.fromScale(0.68, 0.17),
+		Size = UDim2.fromScale(0.29, 0.66),
+		Parent = card,
+	})
+	button.Activated:Connect(function()
+		if action == "buy" then
+			self.callbacks.onBuyKit(kit.id)
+		elseif action == "equip" then
+			self.callbacks.onEquipKit(kit.id)
+		elseif action == "locked" then
+			self:toast(string.format("Reach Level %d to unlock %s!", kit.unlockLevel, kit.name), Colors.Red)
+		end
+	end)
+end
+
+function MenuUI:toggleKits(isOpen: boolean)
+	self.kitPanel.Visible = isOpen
+	if isOpen then
+		UIKit.pop(self.kitPanel, 0.85)
+	end
+end
+
+-- Results -------------------------------------------------------------------
+function MenuUI:_buildResults()
+	local results = panel({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.48),
+		Size = UDim2.fromScale(0.46, 0.74),
+		Visible = false,
+		Parent = self.overlay,
+	}, Colors.Gold)
+	self.results = results
+	local function row(y: number, height: number, props)
+		local merged = table.clone(props)
+		merged.Position = UDim2.fromScale(0.05, y)
+		merged.Size = UDim2.fromScale(0.9, height)
+		merged.Parent = results
+		return UIKit.label(merged)
+	end
+	self.rankLabel = row(0.03, 0.22, { Text = "S", TextColor3 = Colors.Gold })
+	self.resultSong = row(0.25, 0.07, { Text = "" })
+	self.newBestLabel = row(0.32, 0.06, { Text = "⭐ NEW RECORD! ⭐", TextColor3 = Colors.Gold })
+	self.statsLabel = row(0.4, 0.15, { Text = "", TextColor3 = Colors.White })
+	self.rewardLabel = row(0.56, 0.08, { Text = "", TextColor3 = Colors.Green })
+	self.levelUpLabel = row(0.65, 0.08, { Text = "", TextColor3 = Colors.Blue })
+
+	local playAgain = UIKit.button({
+		Text = "PLAY AGAIN",
+		BackgroundColor3 = Colors.Gold,
+		Position = UDim2.fromScale(0.06, 0.8),
+		Size = UDim2.fromScale(0.42, 0.13),
+		Parent = results,
+	})
+	local back = UIKit.button({
+		Text = "SET LIST",
+		BackgroundColor3 = Colors.Blue,
+		Position = UDim2.fromScale(0.52, 0.8),
+		Size = UDim2.fromScale(0.42, 0.13),
+		Parent = results,
+	})
+	playAgain.Activated:Connect(function()
+		self:hideResults()
+		if self.lastSongId then
+			self.callbacks.onPlaySong(self.lastSongId)
+		end
+	end)
+	back.Activated:Connect(function()
+		self:hideResults()
+		self.callbacks.onBackToMenu()
+	end)
+end
+
+function MenuUI:showResults(result)
+	self.lastSongId = result.songId
+	self.rankLabel.Text = result.rank
+	self.rankLabel.TextColor3 = RANK_COLORS[result.rank] or Colors.White
+	self.resultSong.Text = result.songName
+	self.newBestLabel.Visible = result.isNewBest
+	self.statsLabel.Text = string.format(
+		"SCORE %s\nACCURACY %d%%   •   MAX COMBO %d",
+		UIKit.formatNumber(result.score),
+		math.floor(result.accuracy * 100 + 0.5),
+		result.maxCombo
+	)
+	self.rewardLabel.Text = string.format("+%d XP    +%d 🎵", result.xp, result.notes)
+	self.levelUpLabel.Text = result.leveledUp and ("🎉 LEVEL UP! You're now Level " .. result.level .. " 🎉") or ""
+	self.results.Visible = true
+	UIKit.pop(self.results, 0.7)
+	UIKit.pop(self.rankLabel, 2.2)
+	if result.leveledUp then
+		UIKit.pop(self.levelUpLabel, 2)
+	end
+end
+
+function MenuUI:hideResults()
+	self.results.Visible = false
+end
+
+-- Toast -------------------------------------------------------------------
+function MenuUI:_buildToast()
+	self.toastLabel = UIKit.label({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.88),
+		Size = UDim2.fromScale(0.6, 0.06),
+		Visible = false,
+		Parent = self.overlay,
+	})
+end
+
+function MenuUI:toast(text: string, color: Color3?)
+	self.toastToken += 1
+	local token = self.toastToken
+	self.toastLabel.Text = text
+	self.toastLabel.TextColor3 = color or Colors.White
+	self.toastLabel.TextTransparency = 0
+	self.toastLabel.Visible = true
+	UIKit.pop(self.toastLabel)
+	task.delay(TOAST_TIME, function()
+		if self.toastToken == token then
+			TweenService:Create(self.toastLabel, TweenInfo.new(0.3), { TextTransparency = 1 }):Play()
+		end
+	end)
+end
+
+-- Rendering -----------------------------------------------------------------
+function MenuUI:setVisible(isVisible: boolean)
+	self.gui.Enabled = isVisible
+	if not isVisible then
+		self:toggleKits(false)
+	end
+end
+
+function MenuUI:render(data)
+	self.data = data
+	local needed = GameConfig.xpToNextLevel(data.level)
+	self.levelLabel.Text = "LV " .. data.level
+	self.xpFill.Size = UDim2.fromScale(math.clamp(data.xp / needed, 0, 1), 1)
+	self.xpLabel.Text = string.format("%s / %s XP", UIKit.formatNumber(data.xp), UIKit.formatNumber(needed))
+	self.notesLabel.Text = "🎵 " .. UIKit.formatNumber(data.notes)
+
+	clearCards(self.songList)
+	for order, song in ipairs(GameConfig.Songs) do
+		self:_songCard(song, data, order)
+	end
+	clearCards(self.kitList)
+	for order, kit in ipairs(GameConfig.Kits) do
+		self:_kitCard(kit, data, order)
+	end
+end
+
+return MenuUI
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX11"><Properties><string name="Name">DrumClient</string><ProtectedString name="Source">-- Location: StarterPlayer &gt; StarterPlayerScripts &gt; DrumClient (LocalScript)
+-- Runs the game on your screen: camera, input, songs, scoring, escalation, menus.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
+
+local GameConfig = require(ReplicatedStorage:WaitForChild("GameConfig"))
+local BeatJudge = require(script.Parent:WaitForChild("BeatJudge"))
+local Escalation = require(script.Parent:WaitForChild("Escalation"))
+local HudUI = require(script.Parent:WaitForChild("HudUI"))
+local MenuUI = require(script.Parent:WaitForChild("MenuUI"))
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local StartSong = remotes:WaitForChild("StartSong")
+local EndSong = remotes:WaitForChild("EndSong")
+local SongResult = remotes:WaitForChild("SongResult")
+local DataUpdated = remotes:WaitForChild("DataUpdated")
+local GetData = remotes:WaitForChild("GetData")
+local BuyKit = remotes:WaitForChild("BuyKit")
+local EquipKit = remotes:WaitForChild("EquipKit")
+
+local Colors = GameConfig.Colors
+local MUSIC_LOAD_TIMEOUT = 5
+local RESULT_TIMEOUT = 10
+local SHAKE_DECAY_PER_SECOND = 2.5
+local KICK_SHAKE = 0.35
+local TIER_SHAKE = 1.4
+local MISS_SHAKE = 0.25
+local HINT_SECONDS = 10
+local GRADE_KEYS = { PERFECT = "perfect", GOOD = "good", OK = "ok" }
+
+local state = {
+	phase = "loading", -- loading | menu | countdown | playing | waiting | results
+	data = nil,
+	garage = nil,
+	song = nil,
+	judge = nil,
+	music = nil,
+	startClock = 0,
+	lastBeat = -1,
+	combo = 0,
+	tier = 0,
+	shake = 0,
+	stats = nil,
+}
+
+local hud, menu, escalation -- created once the garage exists
+
+-- Sounds ------------------------------------------------------------------------
+local function assetUrl(id): string?
+	if type(id) == "number" and id &gt; 0 then
+		return "rbxassetid://" .. id
+	end
+	return nil
+end
+
+local function makeSound(soundId: string, volume: number): Sound
+	local sound = Instance.new("Sound")
+	sound.SoundId = soundId
+	sound.Volume = volume
+	sound.Parent = SoundService
+	return sound
+end
+
+local hitSounds = {}
+local keyToPad = {}
+for _, pad in ipairs(GameConfig.Pads) do
+	hitSounds[pad.id] = makeSound(assetUrl(GameConfig.DrumSounds[pad.id]) or GameConfig.FallbackSounds.Hit, 0.7)
+	keyToPad[pad.key] = pad.id
+end
+local tickSound = makeSound(GameConfig.FallbackSounds.Tick, 0.35)
+
+local function prepareMusic(song): Sound?
+	local url = assetUrl(song.audioId)
+	if not url then
+		return nil
+	end
+	local music = makeSound(url, 0.6)
+	local started = os.clock()
+	while not music.IsLoaded and os.clock() - started &lt; MUSIC_LOAD_TIMEOUT do
+		task.wait()
+	end
+	if not music.IsLoaded then
+		warn("[DrumClient] Music for " .. song.name .. " didn't load - check the audioId in GameConfig")
+		music:Destroy()
+		return nil
+	end
+	return music
+end
+
+-- Song clock: follow the music when it's playing, otherwise the wall clock.
+local function getSongTime(): number
+	if state.music and state.music.IsPlaying then
+		return state.music.TimePosition
+	end
+	return os.clock() - state.startClock
+end
+
+-- Character + camera ---------------------------------------------------------------
+local function disableCharacterControls()
+	local ok, err = pcall(function()
+		local playerModule = require(script.Parent:WaitForChild("PlayerModule"))
+		playerModule:GetControls():Disable()
+	end)
+	if not ok then
+		warn("[DrumClient] Couldn't disable movement controls: " .. tostring(err))
+	end
+end
+
+local function updateCamera(deltaTime: number)
+	if not state.garage then
+		return
+	end
+	local camera = workspace.CurrentCamera
+	camera.CameraType = Enum.CameraType.Scriptable
+	state.shake = math.max(0, state.shake - deltaTime * SHAKE_DECAY_PER_SECOND)
+	local amount = state.shake
+	local wobble = CFrame.new((math.random() - 0.5) * amount, (math.random() - 0.5) * amount, 0)
+		* CFrame.Angles(0, 0, (math.random() - 0.5) * amount * 0.04)
+	camera.CFrame = state.garage.CameraFocus.CFrame * wobble
+	escalation:update(deltaTime)
+end
+
+-- Gameplay ---------------------------------------------------------------------
+local function freshStats()
+	return { perfect = 0, good = 0, ok = 0, miss = 0, maxCombo = 0, score = 0 }
+end
+
+local function breakCombo(message: string)
+	if state.combo == 0 then
+		return
+	end
+	state.combo = 0
+	hud:setCombo(0)
+	hud:setScore(state.stats.score, 1)
+	hud:showGrade(message, Colors.Red)
+	state.shake = math.max(state.shake, MISS_SHAKE)
+end
+
+local function registerHit(grade: string)
+	local stats = state.stats
+	stats[GRADE_KEYS[grade]] += 1
+	state.combo += 1
+	stats.maxCombo = math.max(stats.maxCombo, state.combo)
+	local multiplier = GameConfig.getMultiplier(state.combo)
+	stats.score += math.floor(GameConfig.Grades[grade].points * multiplier)
+	hud:showGrade(GameConfig.Grades[grade].label, GameConfig.Grades[grade].color)
+	hud:setCombo(state.combo)
+	hud:setScore(stats.score, multiplier)
+
+	local tier = GameConfig.getTier(state.combo)
+	if tier &gt; state.tier then
+		state.tier = tier
+		escalation:setTier(tier)
+		hud:showBanner(GameConfig.EscalationTiers[tier].name)
+		state.shake = TIER_SHAKE
+	end
+end
+
+local function onPadPressed(padId: string)
+	SoundService:PlayLocalSound(hitSounds[padId])
+	escalation:hitPad(padId)
+	if hud.gui.Enabled then
+		hud:flashPad(padId)
+	end
+	if state.phase ~= "playing" then
+		return
+	end
+	if padId == "Kick" and state.tier &gt;= 2 then
+		state.shake = math.max(state.shake, KICK_SHAKE)
+	end
+
+	local grade = state.judge:judge(getSongTime())
+	if grade == nil then
+		return
+	elseif grade == "MISS" then
+		state.stats.miss += 1
+		if state.combo &gt; 0 then
+			breakCombo("MISS")
+		else
+			hud:showGrade("MISS", Colors.Red)
+		end
+	else
+		registerHit(grade)
+	end
+end
+
+local function finishSong()
+	if state.phase ~= "playing" then
+		return
+	end
+	state.phase = "waiting"
+	if state.music then
+		state.music:Stop()
+		state.music:Destroy()
+		state.music = nil
+	end
+	hud:showHint(nil)
+	EndSong:FireServer(table.clone(state.stats))
+
+	task.delay(RESULT_TIMEOUT, function()
+		if state.phase == "waiting" then
+			warn("[DrumClient] No result from the server - returning to the menu")
+			state.phase = "menu"
+			hud:setVisible(false)
+			escalation:reset()
+			menu:setVisible(true)
+		end
+	end)
+end
+
+local function onBeat(beatIndex: number)
+	escalation:onBeat(beatIndex)
+	hud:pulsePads()
+	if not state.music then
+		SoundService:PlayLocalSound(tickSound)
+	end
+end
+
+local function startSong(songId: string, hint: string?)
+	if state.phase ~= "menu" and state.phase ~= "results" then
+		return
+	end
+	local song = GameConfig.getSong(songId)
+	if not song then
+		return
+	end
+	if state.data and state.data.level &lt; song.unlockLevel then
+		menu:toast("That song is still locked!", Colors.Red)
+		return
+	end
+
+	state.phase = "countdown"
+	menu:setVisible(false)
+	menu:hideResults()
+	escalation:reset()
+	state.song = song
+	state.stats = freshStats()
+	state.combo = 0
+	state.tier = 0
+	state.lastBeat = -1
+	hud:setSong(song)
+	hud:setScore(0, 1)
+	hud:setCombo(0)
+	hud:showHint(hint)
+	hud:setVisible(true)
+
+	local music = prepareMusic(song)
+	for count = GameConfig.Timing.COUNTDOWN_SECONDS, 1, -1 do
+		hud:showCountdown(tostring(count))
+		SoundService:PlayLocalSound(tickSound)
+		task.wait(1)
+	end
+	hud:showCountdown("DRUM!")
+	task.delay(0.6, function()
+		hud:showCountdown(nil)
+	end)
+
+	StartSong:FireServer(song.id)
+	state.judge = BeatJudge.new(song.bpm, song.offset, GameConfig.Timing)
+	state.music = music
+	state.startClock = os.clock()
+	if music then
+		music:Play()
+	end
+	state.phase = "playing"
+
+	if hint then
+		task.delay(HINT_SECONDS, function()
+			hud:showHint(nil)
+		end)
+	end
+end
+
+local function onHeartbeat()
+	if state.phase ~= "playing" then
+		return
+	end
+	local song = state.song
+	local songTime = getSongTime()
+	hud:setProgress(songTime / song.duration)
+
+	local beat = state.judge:getCurrentBeat(songTime)
+	if beat &gt; state.lastBeat and beat &gt;= 0 then
+		state.lastBeat = beat
+		onBeat(beat)
+	end
+	if state.combo &gt; 0 and state.judge:isGrooveLost(songTime) then
+		breakCombo("LOST THE GROOVE!")
+	end
+	if songTime &gt;= song.duration then
+		finishSong()
+	end
+end
+
+local function quitSong()
+	if state.phase == "playing" then
+		finishSong()
+	end
+end
+
+-- Menus ------------------------------------------------------------------------
+local function backToMenu()
+	state.phase = "menu"
+	escalation:reset()
+	hud:setVisible(false)
+	menu:setVisible(true)
+end
+
+local function callShop(remote: RemoteFunction, kitId: string)
+	local ok, result = pcall(function()
+		return remote:InvokeServer(kitId)
+	end)
+	if not ok or type(result) ~= "table" then
+		menu:toast("Shop error - try again!", Colors.Red)
+		return
+	end
+	menu:toast(result.message, result.ok and Colors.Green or Colors.Red)
+end
+
+local function onSongResult(result)
+	if state.phase ~= "waiting" then
+		return
+	end
+	hud:setVisible(false)
+	if not result.ok then
+		menu:toast(result.message or "Something went wrong.", Colors.Red)
+		backToMenu()
+		return
+	end
+	state.phase = "results"
+	menu:showResults(result)
+end
+
+local function loadData()
+	for _ = 1, 20 do
+		local ok, data = pcall(function()
+			return GetData:InvokeServer()
+		end)
+		if ok and data then
+			return data
+		end
+		task.wait(0.5)
+	end
+	return nil
+end
+
+local function waitForGarage(): Model
+	local name = player:GetAttribute("GarageName")
+	while not name do
+		player:GetAttributeChangedSignal("GarageName"):Wait()
+		name = player:GetAttribute("GarageName")
+	end
+	local garage = workspace:WaitForChild("Plots"):WaitForChild(name)
+	garage:WaitForChild("CameraFocus")
+	return garage
+end
+
+-- Startup ------------------------------------------------------------------------
+local function init()
+	state.garage = waitForGarage()
+	escalation = Escalation.new(state.garage)
+	hud = HudUI.new(playerGui, onPadPressed, quitSong)
+	menu = MenuUI.new(playerGui, {
+		onPlaySong = function(songId)
+			task.spawn(startSong, songId)
+		end,
+		onBuyKit = function(kitId)
+			callShop(BuyKit, kitId)
+		end,
+		onEquipKit = function(kitId)
+			callShop(EquipKit, kitId)
+		end,
+		onBackToMenu = backToMenu,
+	})
+
+	disableCharacterControls()
+	player.CharacterAdded:Connect(disableCharacterControls)
+	RunService:BindToRenderStep("DrumCamera", Enum.RenderPriority.Camera.Value + 1, updateCamera)
+	RunService.Heartbeat:Connect(onHeartbeat)
+	SongResult.OnClientEvent:Connect(onSongResult)
+	DataUpdated.OnClientEvent:Connect(function(data)
+		state.data = data
+		menu:render(data)
+	end)
+	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		if gameProcessed then
+			return
+		end
+		local padId = keyToPad[input.KeyCode]
+		if padId then
+			onPadPressed(padId)
+		end
+	end)
+
+	local data = loadData()
+	if not data then
+		warn("[DrumClient] Couldn't load player data from the server")
+		return
+	end
+	state.data = data
+	menu:render(data)
+	state.phase = "menu"
+
+	if data.songsPlayed == 0 then
+		startSong(GameConfig.Songs[1].id, "Tap the drums to the beat! 🥁")
+	else
+		menu:setVisible(true)
+	end
+end
+
+init()
+</ProtectedString></Properties></Item></Item></Item></roblox>
